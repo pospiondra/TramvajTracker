@@ -1,0 +1,58 @@
+﻿<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="TramvajTracker.EditorPage"
+             Title="Editor"
+             BackgroundColor="{AppThemeBinding Light=White, Dark=#121212}">
+
+	<ContentPage.ToolbarItems>
+		<ToolbarItem Text="ULOŽIT" Order="Primary" Clicked="OnUlozitClicked" Priority="0"/>
+		<ToolbarItem Text="DUPLIKOVAT" Order="Secondary" Clicked="OnDuplikovatModelClicked" Priority="1"/>
+		<ToolbarItem Text="SMAZAT" Order="Secondary" Clicked="OnSmazatModelClicked" Priority="2" />
+	</ContentPage.ToolbarItems>
+
+	<Grid RowDefinitions="Auto, *, Auto" Padding="10">
+
+		<VerticalStackLayout Grid.Row="0" Spacing="5" Padding="5">
+			<Grid ColumnDefinitions="*, 2*" ColumnSpacing="10">
+				<Picker x:Name="PickerEdit" Title="Načíst..."
+                        SelectedIndexChanged="OnEditTramvajSelected"
+                        TextColor="{AppThemeBinding Light=Black, Dark=White}"
+                        TitleColor="Gray" Grid.Column="0"/>
+
+				<Entry x:Name="EntryNazev" Placeholder="Název vozu" Text="Nová Tramvaj"
+                       TextColor="{AppThemeBinding Light=Black, Dark=White}"
+                       PlaceholderColor="Gray" Grid.Column="1"/>
+			</Grid>
+
+			<Border Stroke="Gray" StrokeShape="RoundRectangle 5" Padding="5" BackgroundColor="{AppThemeBinding Light=#F0F0F0, Dark=#2D2D2D}">
+				<HorizontalStackLayout HorizontalOptions="Center" Spacing="20">
+					<RadioButton x:Name="RadioMrizka" Content="Mřížka"
+                                 IsChecked="True" CheckedChanged="OnRezimChanged"
+                                 TextColor="{AppThemeBinding Light=Black, Dark=White}"/>
+					<RadioButton x:Name="RadioObsah" Content="Sedadla"
+                                 TextColor="{AppThemeBinding Light=Black, Dark=White}"
+                                 CheckedChanged="OnRezimChanged"/>
+				</HorizontalStackLayout>
+			</Border>
+
+			<Label x:Name="LblInfoEdit" Text="Režim Mřížky: Označ a přidej/uber"
+                   FontSize="10" TextColor="Gray" HorizontalOptions="Center"/>
+		</VerticalStackLayout>
+
+
+		<ScrollView Grid.Row="1" Padding="0,5">
+			<Grid x:Name="EditorGrid" ColumnSpacing="2" RowSpacing="2"
+                  HorizontalOptions="Center" VerticalOptions="Start"/>
+		</ScrollView>
+
+		<Grid x:Name="ToolsGrid" Grid.Row="2" ColumnDefinitions="*,*,*,*,*" ColumnSpacing="5" Padding="0,5,0,0">
+			<Button x:Name="BtnAddRow" Grid.Column="0" Text="⬇ Ř+" Clicked="OnVlozitRadek" BackgroundColor="#2196F3" TextColor="White" FontAttributes="Bold" FontSize="12"/>
+			<Button x:Name="BtnAddCol" Grid.Column="1" Text="➡ Sl+" Clicked="OnVlozitSloupec" BackgroundColor="#2196F3" TextColor="White" FontAttributes="Bold" FontSize="12"/>
+			<Button Grid.Column="2" Text="↺" Clicked="OnResetClicked" BackgroundColor="Gray" TextColor="White" FontSize="20"/>
+			<Button x:Name="BtnDelRow" Grid.Column="3" Text="⬆ Ř-" Clicked="OnSmazatRadek" BackgroundColor="#D32F2F" TextColor="White" FontAttributes="Bold" FontSize="12"/>
+			<Button x:Name="BtnDelCol" Grid.Column="4" Text="⬅ Sl-" Clicked="OnSmazatSloupec" BackgroundColor="#D32F2F" TextColor="White" FontAttributes="Bold" FontSize="12"/>
+		</Grid>
+
+	</Grid>
+</ContentPage>

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             x:Class="TramvajTracker.DetailJizdyPage"
+             Title="Detail Jízdy"
+             BackgroundColor="{AppThemeBinding Light=White, Dark=#121212}">
+
+    <Grid RowDefinitions="Auto, *, Auto">
+        
+        <VerticalStackLayout Padding="15" BackgroundColor="{AppThemeBinding Light=#F0F0F0, Dark=#1E1E1E}">
+            <Label x:Name="LblNadpis" Text="Linka..." FontSize="20" FontAttributes="Bold" TextColor="{AppThemeBinding Light=Black, Dark=White}"/>
+            <Label x:Name="LblDatum" Text="..." TextColor="Gray"/>
+        </VerticalStackLayout>
+
+        <ScrollView Grid.Row="1" Padding="0,10">
+            <Grid x:Name="PreviewGrid" ColumnSpacing="2" RowSpacing="2" HorizontalOptions="Center"/>
+        </ScrollView>
+
+        <VerticalStackLayout Grid.Row="2" BackgroundColor="{AppThemeBinding Light=#F0F0F0, Dark=#1E1E1E}" Padding="15" Spacing="10">
+            
+            <Label x:Name="LblAktualniZastavka" Text="..." 
+                   FontSize="18" FontAttributes="Bold" HorizontalOptions="Center" TextColor="{AppThemeBinding Light=Black, Dark=White}"/>
+            
+            <Label x:Name="LblCas" Text="..." 
+                   FontSize="14" TextColor="Gray" HorizontalOptions="Center"/>
+
+            <Label x:Name="LblStojici" Text="Stojících: 0" 
+                   FontSize="14" FontAttributes="Bold" TextColor="#D32F2F" HorizontalOptions="Center"/>
+
+            <Frame x:Name="FramePoznamka" BackgroundColor="#FFF9C4" BorderColor="#FFD54F" Padding="10" IsVisible="False">
+                <Label x:Name="LblPoznamka" Text="" TextColor="Black" FontSize="14" FontAttributes="Italic"/>
+            </Frame>
+
+            <Grid ColumnDefinitions="Auto, *, Auto" Margin="0,10,0,0">
+                <Button Grid.Column="0" x:Name="BtnPrev" Text="❮ PŘEDCHOZÍ" Clicked="OnPrevClicked" BackgroundColor="Gray" TextColor="White" WidthRequest="110"/>
+                <Label Grid.Column="1" x:Name="LblIndex" Text="1 / 1" VerticalOptions="Center" HorizontalOptions="Center" FontAttributes="Bold" TextColor="{AppThemeBinding Light=Black, Dark=White}"/>
+                <Button Grid.Column="2" x:Name="BtnNext" Text="DALŠÍ ❯" Clicked="OnNextClicked" BackgroundColor="Black" TextColor="White" WidthRequest="110"/>
+            </Grid>
+            
+        </VerticalStackLayout>
+    </Grid>
+</ContentPage>

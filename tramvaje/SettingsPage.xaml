@@ -2,70 +2,144 @@
 <ContentPage xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              x:Class="TramvajTracker.SettingsPage"
-             Title="Data a Export"
-             BackgroundColor="{AppThemeBinding Light=White, Dark=#121212}">
+             Title="Nastavení a Data"
+             BackgroundColor="{AppThemeBinding Light=#F0F0F0, Dark=#121212}">
 
-    <ScrollView Padding="20">
-        <VerticalStackLayout Spacing="25">
+	<ScrollView>
+		<VerticalStackLayout Spacing="20" Padding="20">
 
-            <Label Text="1. HTML Report" FontSize="20" FontAttributes="Bold" TextColor="{AppThemeBinding Light=Black, Dark=White}"/>
-   
-            <Frame BackgroundColor="{AppThemeBinding Light=#F5F5F5, Dark=#1E1E1E}" BorderColor="Gray" CornerRadius="10">
-                <VerticalStackLayout Spacing="10">
-                    <Label Text="Vyber jízdu pro generování logu:" TextColor="Gray" FontSize="12"/>
-                    
-                    <Picker x:Name="PickerJizdy" Title="-- Vyber jízdu z historie --" 
-                            BackgroundColor="{AppThemeBinding Light=White, Dark=#333}" 
-                            TextColor="{AppThemeBinding Light=Black, Dark=White}"/>
-                    
-                    <Button Text="OTEVŘÍT HTML REPORT" 
-                            Clicked="OnGenerovatHtmlClicked" 
-                            BackgroundColor="#2196F3" 
-                            TextColor="White" 
+			<Label Text="Správa dat a Exporty"
+                   FontSize="22"
+                   FontAttributes="Bold"
+                   TextColor="{AppThemeBinding Light=#333333, Dark=White}"
+                   HorizontalOptions="Center" />
+
+			<Frame BorderColor="{AppThemeBinding Light=#DDDDDD, Dark=#333333}"
+                   CornerRadius="10"
+                   Padding="15"
+                   BackgroundColor="{AppThemeBinding Light=White, Dark=#1F1F1F}">
+
+				<VerticalStackLayout Spacing="15">
+					<Label Text="Exporty a Statistiky"
+                           FontAttributes="Bold"
+                           TextColor="{AppThemeBinding Light=#555555, Dark=#BBBBBB}"/>
+
+					<Grid RowDefinitions="Auto, Auto, Auto" ColumnDefinitions="*,*" ColumnSpacing="10" RowSpacing="10">
+
+						<Button Grid.Row="0" Grid.Column="0"
+                                Text="JSON MODELY"
+                                Clicked="OnExportModely"
+                                BackgroundColor="{AppThemeBinding Light=Black, Dark=#333333}"
+                                TextColor="White"
+                                FontSize="11"
+                                HeightRequest="45"
+                                CornerRadius="8"/>
+
+						<Button Grid.Row="0" Grid.Column="1"
+                                Text="JSON HISTORIE"
+                                Clicked="OnExportHistorie"
+                                BackgroundColor="{AppThemeBinding Light=Black, Dark=#333333}"
+                                TextColor="White"
+                                FontSize="11"
+                                HeightRequest="45"
+                                CornerRadius="8"/>
+
+						<Button Grid.Row="1" Grid.Column="0"
+                                Text="EXCEL (CSV)"
+                                Clicked="OnExportCSVClicked"
+                                BackgroundColor="#107C41"
+                                TextColor="White"
+                                FontAttributes="Bold"
+                                FontSize="11"
+                                HeightRequest="45"
+                                CornerRadius="8"/>
+
+						<Button Grid.Row="1" Grid.Column="1"
+                                Text="GIF JÍZDY"
+                                Clicked="OnGenerovatGifClicked"
+                                BackgroundColor="#E91E63"
+                                TextColor="White"
+                                FontAttributes="Bold"
+                                FontSize="11"
+                                HeightRequest="45"
+                                CornerRadius="8"/>
+
+						<Button Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2"
+                                Text="CELKOVÁ STATISTIKA Z HISTORIE (HTML)"
+                                Clicked="OnCelkovaStatistikaClicked"
+                                BackgroundColor="#673AB7"
+                                TextColor="White"
+                                FontAttributes="Bold"
+                                FontSize="12"
+                                HeightRequest="45"
+                                CornerRadius="8"/>
+					</Grid>
+
+					<BoxView HeightRequest="1" Color="{AppThemeBinding Light=#EEEEEE, Dark=#444444}" Margin="0,5"/>
+
+					<Label Text="Import Dat"
+                           FontAttributes="Bold"
+                           TextColor="{AppThemeBinding Light=#555555, Dark=#BBBBBB}"
+                           Margin="0,5,0,0"/>
+
+					<HorizontalStackLayout Spacing="10" HorizontalOptions="Center">
+						<Button Text="Import Modely"
+                                Clicked="OnImportModely"
+                                BackgroundColor="{AppThemeBinding Light=#555555, Dark=#444444}"
+                                TextColor="White"
+                                FontSize="12"
+                                CornerRadius="8"
+                                HeightRequest="40"/>
+
+						<Button Text="Import Historie"
+                                Clicked="OnImportHistorie"
+                                BackgroundColor="{AppThemeBinding Light=#555555, Dark=#444444}"
+                                TextColor="White"
+                                FontSize="12"
+                                CornerRadius="8"
+                                HeightRequest="40"/>
+					</HorizontalStackLayout>
+
+				</VerticalStackLayout>
+			</Frame>
+
+			<Frame BorderColor="{AppThemeBinding Light=#DDDDDD, Dark=#333333}"
+                   CornerRadius="10"
+                   Padding="15"
+                   BackgroundColor="{AppThemeBinding Light=White, Dark=#1F1F1F}">
+
+				<VerticalStackLayout Spacing="15">
+					<Label Text="Generování Reportů pro Jízdu"
+                           FontAttributes="Bold"
+                           TextColor="#2196F3"/>
+
+					<Label Text="Vyber jízdu ze seznamu:"
+                           FontSize="12"
+                           TextColor="{AppThemeBinding Light=Gray, Dark=#AAAAAA}"/>
+
+					<Picker x:Name="PickerJizdy"
+                            Title="-- Vyberte jízdu --"
+                            TextColor="{AppThemeBinding Light=#333333, Dark=White}"
+                            TitleColor="{AppThemeBinding Light=Gray, Dark=Gray}"
+                            BackgroundColor="{AppThemeBinding Light=#F5F5F5, Dark=#2D2D2D}"/>
+
+					<Button Text="GENEROVAT HTML REPORT JÍZDY"
+                            Clicked="OnGenerovatHtmlClicked"
+                            BackgroundColor="#2196F3"
+                            TextColor="White"
                             FontAttributes="Bold"
+                            CornerRadius="8"
                             HeightRequest="50"
-                            CornerRadius="8"/>
-                    
-                    <Label Text="Report se otevře v prohlížeči. Obsahuje mapu a log." 
-                           FontSize="11" TextColor="Gray" HorizontalOptions="Center"/>
-                </VerticalStackLayout>
-            </Frame>
+                            Margin="0,10,0,0"/>
+				</VerticalStackLayout>
+			</Frame>
 
-            <Label Text="2. Data a Exporty" FontSize="20" FontAttributes="Bold" TextColor="{AppThemeBinding Light=Black, Dark=White}"/>
-            
-            <Frame BackgroundColor="{AppThemeBinding Light=#F5F5F5, Dark=#1E1E1E}" BorderColor="Gray" CornerRadius="10">
-                <VerticalStackLayout Spacing="15">
-                    
-                    <Label Text="Export (Uložit)" FontAttributes="Bold" TextColor="{AppThemeBinding Light=Black, Dark=White}"/>
-             
-                    <Grid RowDefinitions="Auto, Auto" ColumnDefinitions="*,*" ColumnSpacing="10" RowSpacing="10">
-                        
-                        <Button Grid.Row="0" Grid.Column="0" Text="JSON MODELY" Clicked="OnExportModely" 
-                                BackgroundColor="Black" TextColor="White" FontSize="11" HeightRequest="45" CornerRadius="8"/>
-                        
-                        <Button Grid.Row="0" Grid.Column="1" Text="JSON HISTORIE" Clicked="OnExportHistorie" 
-                                BackgroundColor="Black" TextColor="White" FontSize="11" HeightRequest="45" CornerRadius="8"/>
+			<Label Text="TramvajTracker v1.0"
+                   HorizontalOptions="Center"
+                   TextColor="{AppThemeBinding Light=Silver, Dark=#666666}"
+                   FontSize="10"
+                   Margin="0,20,0,0"/>
 
-                        <Button Grid.Row="1" Grid.Column="0" Text="EXCEL (CSV)" Clicked="OnExportCSVClicked" 
-                                BackgroundColor="#107C41" TextColor="White" FontAttributes="Bold" FontSize="11" HeightRequest="45" CornerRadius="8"/>
-                        
-                        <Button Grid.Row="1" Grid.Column="1" Text="GIF JÍZDY" Clicked="OnGenerovatGifClicked" 
-                                BackgroundColor="#E91E63" TextColor="White" FontAttributes="Bold" FontSize="11" HeightRequest="45" CornerRadius="8"/>
-                    </Grid>
-
-                    <BoxView HeightRequest="1" Color="Gray" Opacity="0.5"/>
-
-                    <Label Text="Import (Načíst)" FontAttributes="Bold" TextColor="{AppThemeBinding Light=Black, Dark=White}"/>
-                    <Label Text="Pozor: Import přepíše stávající data!" FontSize="11" TextColor="Red"/>
-        
-                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-                        <Button Text="NAČÍST MODELY" Clicked="OnImportModely" BackgroundColor="#D32F2F" TextColor="White" FontSize="11" HeightRequest="45" CornerRadius="8"/>
-                        <Button Grid.Column="1" Text="NAČÍST HISTORII" Clicked="OnImportHistorie" BackgroundColor="#D32F2F" TextColor="White" FontSize="11" HeightRequest="45" CornerRadius="8"/>
-                    </Grid>
-                   
-                </VerticalStackLayout>
-            </Frame>
-
-        </VerticalStackLayout>
-    </ScrollView>
+		</VerticalStackLayout>
+	</ScrollView>
 </ContentPage>

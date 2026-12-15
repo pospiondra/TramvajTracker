@@ -179,6 +179,7 @@ public partial class SettingsPage : ContentPage
                             {
                                 ctx.Fill(ISColor.White);
 
+                                // 1. PRŮCHOD: POZADÍ ZÓN A OSTATNÍ
                                 int idx = 0;
                                 for (int r = 0; r < config.PocetRad; r++)
                                 {
@@ -215,12 +216,14 @@ public partial class SettingsPage : ContentPage
                                         else if (kod == 0 || kod == 5)
                                         {
                                             var zona = z.ObsazenaSedadla.FirstOrDefault(x => x.Radek == r && x.Sloupec == s);
+                                            // Zde stále necháváme žluté podbarvení, aby bylo vidět, že tam "něco" je
                                             if (zona != null && (zona.StojiciPasazeri.Count > 0 || zona.PocetStojicichZde > 0))
                                                 ctx.Fill(ISColor.LightYellow, rect);
                                         }
                                     }
                                 }
 
+                                // 2. PRŮCHOD: TEXTY, RÁMEČKY A TEČKY
                                 idx = 0;
                                 for (int r = 0; r < config.PocetRad; r++)
                                 {
@@ -290,7 +293,12 @@ public partial class SettingsPage : ContentPage
                                             if (zona != null && (zona.StojiciPasazeri.Count > 0 || zona.PocetStojicichZde > 0))
                                             {
                                                 var lide = zona.StojiciPasazeri;
-                                                int pocetLidi = lide.Count > 0 ? lide.Count : zona.PocetStojicichZde;
+
+                                                // --- UPRAVENÁ ČÁST ---
+                                                // Ignorujeme PocetStojicichZde pro tečky, bereme jen fyzické instance osob
+                                                int pocetLidi = lide.Count;
+                                                // ---------------------
+
                                                 float dotD = 10f; float gap = 2f;
                                                 float baseX = s * cellW; float baseY = r * cellH + headerHeight;
 
@@ -364,6 +372,9 @@ public partial class SettingsPage : ContentPage
             btn.IsEnabled = true;
         }
     }
+
+
+
 
     // =================================================================================
     // GENERÁTOR HTML REPORTU
@@ -524,13 +535,15 @@ public partial class SettingsPage : ContentPage
         }
         sb.AppendLine("</div></div>");
 
-        // --- VLOŽENÍ STATISTIKY A ANALÝZY ---
+        // --- VLOŽENÍ STATISTIKY, ANALÝZY A TABULKY VZDÁLENOSTÍ ---
         string statistikaHtml = GenerovatTabulkuStatistik(jizda, tramvajConfig, mapaNazvu);
         string analyzaHtml = GenerovatAnalyzuChovani(jizda, tramvajConfig, mapaNazvu);
+        string vzdalenostiHtml = GenerovatTabulkuVzdalenosti(jizda, tramvajConfig, mapaNazvu);
 
         sb.AppendLine("<div class='stats-section' style='margin-top: 30px;'>");
         sb.AppendLine(statistikaHtml);
         sb.AppendLine(analyzaHtml);
+        sb.AppendLine(vzdalenostiHtml); // NOVÁ TABULKA
         sb.AppendLine("</div>");
         // ------------------------------------
 
@@ -607,6 +620,91 @@ public partial class SettingsPage : ContentPage
             Title = System.IO.Path.GetFileNameWithoutExtension(fileName),
             File = new ShareFile(filePath)
         });
+    }
+
+    // =================================================================================
+    // NOVÁ METODA 3: TABULKA VZDÁLENOSTÍ
+    // =================================================================================
+    private string GenerovatTabulkuVzdalenosti(Jizda jizda, TramvajConfig config, Dictionary<string, string> mapaNazvu)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("<h3>Vzdálenosti od dveří k sedadlu</h3>");
+
+        // 1. Získat souřadnice dveří
+        var mapaDveriSouradnice = new Dictionary<string, List<(int r, int s)>>();
+        var mapaDveriNazvy = new Dictionary<string, string>();
+        char oznaceniDveri = 'α';
+        int tempIdx = 0;
+        for (int r = 0; r < config.PocetRad; r++)
+        {
+            for (int s = 0; s < config.PocetSloupcu; s++)
+            {
+                if (tempIdx < config.MapaData.Count)
+                {
+                    int k = config.MapaData[tempIdx++];
+                    if (k == 9)
+                    {
+                        string nazev = null;
+                        if (mapaDveriNazvy.ContainsKey($"{r},{s - 1}")) nazev = mapaDveriNazvy[$"{r},{s - 1}"];
+                        else if (mapaDveriNazvy.ContainsKey($"{r - 1},{s}")) nazev = mapaDveriNazvy[$"{r - 1},{s}"];
+
+                        if (nazev == null) { nazev = oznaceniDveri.ToString(); oznaceniDveri++; }
+
+                        mapaDveriNazvy[$"{r},{s}"] = nazev;
+                        if (!mapaDveriSouradnice.ContainsKey(nazev)) mapaDveriSouradnice[nazev] = new List<(int, int)>();
+                        mapaDveriSouradnice[nazev].Add((r, s));
+                    }
+                }
+            }
+        }
+
+        // 2. Projít jízdu a najít lidi s definovanými vstupními dveřmi
+        var zaznamyVzdalenosti = new List<(string Cas, int Id, string Dvere, string Sedadlo, int Vzdalenost)>();
+        var zapocitaneOsoby = new HashSet<int>(); // Abychom nepočítali stejného člověka víckrát
+
+        foreach (var zastavka in jizda.Zastavky)
+        {
+            foreach (var sedadlo in zastavka.ObsazenaSedadla)
+            {
+                // Pouze sedící s ID a definovanými dveřmi
+                if (sedadlo.IdOsoby.HasValue && sedadlo.Orientace != 0 && !string.IsNullOrEmpty(sedadlo.VstupniDvere) && !zapocitaneOsoby.Contains(sedadlo.IdOsoby.Value))
+                {
+                    if (mapaDveriSouradnice.ContainsKey(sedadlo.VstupniDvere))
+                    {
+                        int dist = SpocitatVzdalenost(sedadlo.Radek, sedadlo.Sloupec, mapaDveriSouradnice[sedadlo.VstupniDvere]);
+                        string nazevSedadla = mapaNazvu.ContainsKey($"{sedadlo.Radek},{sedadlo.Sloupec}") ? mapaNazvu[$"{sedadlo.Radek},{sedadlo.Sloupec}"] : "?";
+
+                        zaznamyVzdalenosti.Add((zastavka.Cas.ToString("HH:mm"), sedadlo.IdOsoby.Value, sedadlo.VstupniDvere, nazevSedadla, dist));
+                        zapocitaneOsoby.Add(sedadlo.IdOsoby.Value);
+                    }
+                }
+            }
+        }
+
+        if (zaznamyVzdalenosti.Count == 0) return "<p><i>Žádná data o vzdálenostech (nebyly zadány vstupní dveře).</i></p>";
+
+        // 3. Generovat HTML tabulku
+        sb.AppendLine("<table style='width:100%; border-collapse: collapse; margin-bottom: 10px; font-family: sans-serif; font-size: 0.9em;'>");
+        string styleTh = "border: 1px solid #ddd; padding: 8px; background-color: #e0f7fa; text-align: left;";
+        string styleTd = "border: 1px solid #ddd; padding: 8px;";
+
+        sb.AppendLine($"<tr><th style='{styleTh}'>Čas</th><th style='{styleTh}'>Osoba [ID]</th><th style='{styleTh}'>Z Dveří</th><th style='{styleTh}'>Na Sedadlo</th><th style='{styleTh}'>Vzdálenost (políčka)</th></tr>");
+
+        int sumaVzdalenosti = 0;
+        foreach (var z in zaznamyVzdalenosti)
+        {
+            sb.AppendLine($"<tr><td style='{styleTd}'>{z.Cas}</td><td style='{styleTd}'>[{z.Id}]</td><td style='{styleTd}'>{z.Dvere}</td><td style='{styleTd}'>{z.Sedadlo}</td><td style='{styleTd}'><b>{z.Vzdalenost}</b></td></tr>");
+            sumaVzdalenosti += z.Vzdalenost;
+        }
+        sb.AppendLine("</table>");
+
+        // 4. Průměr
+        double prumer = (double)sumaVzdalenosti / zaznamyVzdalenosti.Count;
+        sb.AppendLine($"<div style='background-color: #e0f7fa; padding: 10px; border-radius: 5px; font-weight: bold;'>");
+        sb.AppendLine($"Průměrná vzdálenost k sedadlu: {prumer:0.0} políček");
+        sb.AppendLine("</div>");
+
+        return sb.ToString();
     }
 
     // =================================================================================
@@ -843,7 +941,7 @@ public partial class SettingsPage : ContentPage
             var result = await FilePicker.Default.PickAsync(new PickOptions { PickerTitle = "Vyber soubor historie (.json)" });
             if (result != null)
             {
-                if (!await DisplayAlert("Import", $"Načíst historii?", "Ano", "Ne")) return;
+                if (!await DisplayAlert("Import", $"Načíst historie?", "Ano", "Ne")) return;
                 using var stream = await result.OpenReadAsync();
                 using var reader = new StreamReader(stream);
                 string json = await reader.ReadToEndAsync();
@@ -883,35 +981,47 @@ public partial class SettingsPage : ContentPage
     // =================================================================================
     // NOVÁ METODA 1: VÝPOČET STATISTIKY (TABULKY) s detekcí Vis-à-Vis, Okna a Uličky
     // =================================================================================
+    // =================================================================================
+    // METODA 1: VÝPOČET STATISTIKY S DETEKCÍ ČTYŘSEDAČEK, PŘISEDNUTÍ A GRAMATIKOU
+    // =================================================================================
     private string GenerovatTabulkuStatistik(Jizda jizda, TramvajConfig config, Dictionary<string, string> mapaNazvu)
     {
         HashSet<int> unikatniLideTotal = new HashSet<int>();
         HashSet<int> unikatniStojici = new HashSet<int>();
 
-        HashSet<int> lideCtyrsedacka = new HashSet<int>();        // 2+2 proti sobě
-        HashSet<int> lideJednoProtiSobe = new HashSet<int>();     // 1+1 proti sobě
-        HashSet<int> lideDvojsedackaOkno = new HashSet<int>();    // Klasická dvojka - okno
-        HashSet<int> lideDvojsedackaUlicka = new HashSet<int>();  // Klasická dvojka - ulička
-        HashSet<int> lideJednosedacka = new HashSet<int>();       // Klasická jednička
-        HashSet<int> lideNaBoku = new HashSet<int>();             // Metro styl
+        HashSet<int> lideCtyrSmerOkno = new HashSet<int>();
+        HashSet<int> lideCtyrSmerUlicka = new HashSet<int>();
+        HashSet<int> lideCtyrProtiOkno = new HashSet<int>();
+        HashSet<int> lideCtyrProtiUlicka = new HashSet<int>();
+
+        HashSet<int> lideJednoProtiSobe = new HashSet<int>();
+        HashSet<int> lideDvojsedackaOkno = new HashSet<int>();
+        HashSet<int> lideDvojsedackaUlicka = new HashSet<int>();
+        HashSet<int> lideJednosedacka = new HashSet<int>();
+        HashSet<int> lideNaBoku = new HashSet<int>();
 
         HashSet<string> unikatniDvojice = new HashSet<string>();
+
+        // Seznamy pro textové logy
         List<string> poznamkyPresedani = new List<string>();
+        List<string> poznamkyPrisednuti = new List<string>();
+        List<string> poznamkyZmenaStavu = new List<string>();
+
         int pocetPresednuti = 0;
+        int pocetPrisednuti = 0;
+        int pocetZmenaStavu = 0;
 
         Dictionary<int, string> posledniPoziceOsoby = new Dictionary<int, string>();
         Dictionary<int, bool> osobaSedela = new Dictionary<int, bool>();
 
-        // ANALÝZA ROZLOŽENÍ VOZU
+        // --- MAPOVÁNÍ SEDADEL ---
         Dictionary<string, int> typySedadel = new Dictionary<string, int>();
 
         bool JeSedadlo(int r, int s)
         {
             if (r < 0 || r >= config.PocetRad || s < 0 || s >= config.PocetSloupcu) return false;
             int i = (r * config.PocetSloupcu) + s;
-            if (i >= config.MapaData.Count) return false;
-            int k = config.MapaData[i];
-            return k >= 1 && k <= 4;
+            return (i < config.MapaData.Count) && config.MapaData[i] >= 1 && config.MapaData[i] <= 4;
         }
 
         int GetOrientace(int r, int s)
@@ -932,163 +1042,164 @@ public partial class SettingsPage : ContentPage
                 if (kod >= 1 && kod <= 4)
                 {
                     if (kod == 3 || kod == 4) { typySedadel[$"{r},{s}"] = 6; continue; }
+                    bool maSousedaHorizontalne = JeSedadlo(r, s - 1) || JeSedadlo(r, s + 1);
+                    bool jeVisAVis = (kod == 2 && GetOrientace(r + 1, s) == 1) || (kod == 1 && GetOrientace(r - 1, s) == 2);
 
-                    bool maSousedaVlevo = JeSedadlo(r, s - 1);
-                    bool maSousedaVpravo = JeSedadlo(r, s + 1);
-                    bool maSousedaHorizontalne = maSousedaVlevo || maSousedaVpravo;
-
-                    bool jeVisAVis = false;
-                    if (kod == 2 && GetOrientace(r + 1, s) == 1) jeVisAVis = true;
-                    if (kod == 1 && GetOrientace(r - 1, s) == 2) jeVisAVis = true;
-
-                    if (jeVisAVis)
-                    {
-                        if (maSousedaHorizontalne) typySedadel[$"{r},{s}"] = 1; // Čtyřsedačka
-                        else typySedadel[$"{r},{s}"] = 2; // Jedno proti sobě
-                    }
-                    else
-                    {
-                        if (!maSousedaHorizontalne) typySedadel[$"{r},{s}"] = 5; // Jednosedačka
-                        else
-                        {
-                            bool jeKrajVozu = (s == 0 || s == config.PocetSloupcu - 1);
-                            if (jeKrajVozu) typySedadel[$"{r},{s}"] = 3; // Okno
-                            else typySedadel[$"{r},{s}"] = 4; // Ulička
-                        }
-                    }
+                    if (jeVisAVis) typySedadel[$"{r},{s}"] = maSousedaHorizontalne ? 1 : 2;
+                    else typySedadel[$"{r},{s}"] = !maSousedaHorizontalne ? 5 : ((s == 0 || s == config.PocetSloupcu - 1) ? 3 : 4);
                 }
             }
         }
 
-        // Pomocná funkce pro popis místa
-        string ZiskejPopisMista(int r, int s, int orientace)
+        // --- LOGIKA PRO DVOJICE VE ČTYŘSEDAČKÁCH ---
+        var clustersCtyrsedacky = new List<List<string>>();
+        var navstiveno = new HashSet<string>();
+        for (int r = 0; r < config.PocetRad; r++)
         {
-            string klic = $"{r},{s}";
-            if (!typySedadel.ContainsKey(klic)) return "neznámé místo";
-
-            int typ = typySedadel[klic];
-            string typStr = typ switch
+            for (int s = 0; s < config.PocetSloupcu; s++)
             {
-                1 => "čtyřsedačka",
-                2 => "jednosedačka",
-                3 => "dvojsedačka",
-                4 => "dvojsedačka",
-                5 => "jednosedačka",
-                6 => "bokem",
-                _ => "sedadlo"
-            };
-
-            string smerStr = orientace switch
-            {
-                1 => "ve směru",
-                2 => "v protisměru",
-                3 => "bokem",
-                4 => "bokem",
-                _ => ""
-            };
-
-            string poziceStr = "";
-            if (typ == 1 || typ == 3 || typ == 4) // U dvojsedaček a čtyřsedaček řešíme okno/uličku
-            {
-                bool jeKrajVozu = (s == 0 || s == config.PocetSloupcu - 1);
-                poziceStr = jeKrajVozu ? "okno" : "ulička";
+                string klic = $"{r},{s}";
+                if (typySedadel.ContainsKey(klic) && typySedadel[klic] == 1 && !navstiveno.Contains(klic))
+                {
+                    var cluster = new List<string>();
+                    var q = new Queue<string>();
+                    q.Enqueue(klic);
+                    navstiveno.Add(klic);
+                    while (q.Count > 0)
+                    {
+                        var curr = q.Dequeue();
+                        cluster.Add(curr);
+                        var parts = curr.Split(',');
+                        int cr = int.Parse(parts[0]); int cs = int.Parse(parts[1]);
+                        for (int dr = -1; dr <= 1; dr++)
+                        {
+                            for (int ds = -1; ds <= 1; ds++)
+                            {
+                                string nk = $"{cr + dr},{cs + ds}";
+                                if (typySedadel.ContainsKey(nk) && typySedadel[nk] == 1 && !navstiveno.Contains(nk))
+                                {
+                                    navstiveno.Add(nk);
+                                    q.Enqueue(nk);
+                                }
+                            }
+                        }
+                    }
+                    clustersCtyrsedacky.Add(cluster);
+                }
             }
-
-            return $"{typStr} {smerStr} {poziceStr}".Trim();
         }
 
-        // PRŮCHOD JÍZDOU
+        var maxObsazenostClustery = new Dictionary<int, int>();
+        for (int i = 0; i < clustersCtyrsedacky.Count; i++) maxObsazenostClustery[i] = 0;
+
+        // --- POMOCNÉ FUNKCE PRO TEXTY ---
+        string ZiskejNazevMista(string souradnice) => mapaNazvu.ContainsKey(souradnice) ? mapaNazvu[souradnice] : souradnice;
+
+        string Rod(StavSedadla s) => (s == StavSedadla.Zena || s == StavSedadla.ZenaKocarek) ? "Žena" : "Muž";
+        string RodMaly(StavSedadla s) => (s == StavSedadla.Zena || s == StavSedadla.ZenaKocarek) ? "žena" : "muž";
+        string Suf(StavSedadla s) => (s == StavSedadla.Zena || s == StavSedadla.ZenaKocarek) ? "la" : "l"; // sed-la, stoup-la
+
+        // --- PRŮCHOD ZASTÁVKAMI ---
         foreach (var zastavka in jizda.Zastavky)
         {
+            // 1. Aktualizace maximální obsazenosti clusterů (čtyřsedaček)
+            for (int i = 0; i < clustersCtyrsedacky.Count; i++)
+            {
+                int occ = 0;
+                foreach (var klic in clustersCtyrsedacky[i])
+                {
+                    var p = klic.Split(',');
+                    if (zastavka.ObsazenaSedadla.Any(x => x.Radek == int.Parse(p[0]) && x.Sloupec == int.Parse(p[1]) && x.IdOsoby.HasValue && x.Orientace != 0))
+                        occ++;
+                }
+                if (occ > maxObsazenostClustery[i]) maxObsazenostClustery[i] = occ;
+            }
+
+            // 2. Procházení sedících lidí
             foreach (var sedadlo in zastavka.ObsazenaSedadla)
             {
                 if (sedadlo.IdOsoby.HasValue && sedadlo.Orientace != 0)
                 {
                     int id = sedadlo.IdOsoby.Value;
                     string klic = $"{sedadlo.Radek},{sedadlo.Sloupec}";
-
                     unikatniLideTotal.Add(id);
 
+                    // Kategorizace sedadla
                     if (typySedadel.ContainsKey(klic))
                     {
                         int typ = typySedadel[klic];
-                        switch (typ)
+                        bool uOkna = (sedadlo.Sloupec == 0 || sedadlo.Sloupec == config.PocetSloupcu - 1);
+                        if (typ == 1)
                         {
-                            case 1: lideCtyrsedacka.Add(id); break;
-                            case 2: lideJednoProtiSobe.Add(id); break;
-                            case 3: lideDvojsedackaOkno.Add(id); break;
-                            case 4: lideDvojsedackaUlicka.Add(id); break;
-                            case 5: lideJednosedacka.Add(id); break;
-                            case 6: lideNaBoku.Add(id); break;
+                            if (sedadlo.Orientace == 1) { if (uOkna) lideCtyrSmerOkno.Add(id); else lideCtyrSmerUlicka.Add(id); }
+                            else if (sedadlo.Orientace == 2) { if (uOkna) lideCtyrProtiOkno.Add(id); else lideCtyrProtiUlicka.Add(id); }
                         }
+                        else if (typ == 2) lideJednoProtiSobe.Add(id);
+                        else if (typ == 3) lideDvojsedackaOkno.Add(id);
+                        else if (typ == 4) lideDvojsedackaUlicka.Add(id);
+                        else if (typ == 5) lideJednosedacka.Add(id);
+                        else if (typ == 6) lideNaBoku.Add(id);
                     }
 
-                    var soused = zastavka.ObsazenaSedadla.FirstOrDefault(x => x.Radek == sedadlo.Radek && x.Sloupec == sedadlo.Sloupec + 1 && x.Orientace != 0 && x.IdOsoby.HasValue);
-                    if (soused != null)
-                    {
-                        int id1 = id;
-                        int id2 = soused.IdOsoby.Value;
-                        unikatniDvojice.Add($"{Math.Min(id1, id2)}-{Math.Max(id1, id2)}");
-                    }
+                    // Detekce souseda
+                    var soused = zastavka.ObsazenaSedadla.FirstOrDefault(x => x.IdOsoby.HasValue && x.Orientace != 0 && x.IdOsoby != id && x.Radek == sedadlo.Radek && Math.Abs(x.Sloupec - sedadlo.Sloupec) == 1);
+                    if (soused != null) unikatniDvojice.Add($"{Math.Min(id, soused.IdOsoby.Value)}-{Math.Max(id, soused.IdOsoby.Value)}");
+
+                    bool praveSiSednul = false;
 
                     if (posledniPoziceOsoby.ContainsKey(id))
                     {
-                        string minulaPoziceString = posledniPoziceOsoby[id];
-                        string aktualniPoziceString = $"{sedadlo.Radek},{sedadlo.Sloupec}";
+                        string minulaPozice = posledniPoziceOsoby[id];
                         bool minuleSedel = osobaSedela[id];
 
-                        if (minulaPoziceString != aktualniPoziceString && minuleSedel)
+                        if (minulaPozice != klic)
                         {
-                            var oldCoords = minulaPoziceString.Split(',');
-                            int oldR = int.Parse(oldCoords[0]);
-                            int oldS = int.Parse(oldCoords[1]);
-                            int oldOrientace = GetOrientace(oldR, oldS);
-
-                            string nazevStary = mapaNazvu.ContainsKey(minulaPoziceString) ? mapaNazvu[minulaPoziceString] : "?";
-                            string popisStary = ZiskejPopisMista(oldR, oldS, oldOrientace);
-
-                            string nazevNovy = mapaNazvu.ContainsKey(aktualniPoziceString) ? mapaNazvu[aktualniPoziceString] : "?";
-                            string popisNovy = ZiskejPopisMista(sedadlo.Radek, sedadlo.Sloupec, sedadlo.Orientace);
-
-                            string rod = sedadlo.Stav == StavSedadla.Zena || sedadlo.Stav == StavSedadla.ZenaKocarek ? "Žena" : "Muž";
-
-                            string infoNaproti = "";
-                            if (typySedadel.ContainsKey(aktualniPoziceString) && (typySedadel[aktualniPoziceString] == 1 || typySedadel[aktualniPoziceString] == 2))
+                            if (minuleSedel)
                             {
-                                int rNaproti = -1;
-                                if (sedadlo.Orientace == 1) rNaproti = sedadlo.Radek - 1;
-                                else if (sedadlo.Orientace == 2) rNaproti = sedadlo.Radek + 1;
+                                // PŘESEDNUTÍ (Sedadlo -> Sedadlo)
+                                pocetPresednuti++;
+                                string odkud = ZiskejNazevMista(minulaPozice);
+                                string kam = ZiskejNazevMista(klic);
 
-                                var osobaNaproti = zastavka.ObsazenaSedadla.FirstOrDefault(x => x.Radek == rNaproti && x.Sloupec == sedadlo.Sloupec && x.IdOsoby.HasValue && x.IdOsoby != id);
-                                if (osobaNaproti != null)
-                                {
-                                    string rodNaproti = osobaNaproti.Stav == StavSedadla.Zena || osobaNaproti.Stav == StavSedadla.ZenaKocarek ? "žena" : "muž";
-                                    string slovesoNaproti = osobaNaproti.Stav == StavSedadla.Zena || osobaNaproti.Stav == StavSedadla.ZenaKocarek ? "seděla" : "seděl";
-                                    string nazevNaproti = mapaNazvu.ContainsKey($"{rNaproti},{sedadlo.Sloupec}") ? mapaNazvu[$"{rNaproti},{sedadlo.Sloupec}"] : "?";
-                                    string popisNaproti = ZiskejPopisMista(rNaproti, sedadlo.Sloupec, osobaNaproti.Orientace);
-
-                                    infoNaproti = $" naproti němu {slovesoNaproti} {rodNaproti} [{osobaNaproti.IdOsoby}] na místě {nazevNaproti} ({popisNaproti})";
-                                }
+                                poznamkyPresedani.Add($"{zastavka.Cas:HH:mm} {Rod(sedadlo.Stav)} [{id}] si přesed{Suf(sedadlo.Stav)} z místa {odkud} na místo {kam}");
+                                praveSiSednul = true;
                             }
+                            else
+                            {
+                                // SEDL SI (Stání -> Sedadlo)
+                                pocetZmenaStavu++;
+                                string kam = ZiskejNazevMista(klic);
 
-                            pocetPresednuti++;
-                            poznamkyPresedani.Add($"{zastavka.Cas:HH:mm} {rod} [{id}] si přesedl z místa {nazevStary} ({popisStary}) na místo {nazevNovy} ({popisNovy}){infoNaproti}");
+                                // Gramatika: "ze zóny" vs "z místa" (pokud by to bylo definované)
+                                string odkudText = minulaPozice.Contains("zóna") ? $"ze {minulaPozice}" : $"z místa {minulaPozice}";
 
-                            posledniPoziceOsoby[id] = aktualniPoziceString;
-                        }
-                        else if (!minuleSedel)
-                        {
-                            posledniPoziceOsoby[id] = aktualniPoziceString;
+                                poznamkyZmenaStavu.Add($"{zastavka.Cas:HH:mm} {Rod(sedadlo.Stav)} [{id}] si sed{Suf(sedadlo.Stav)} {odkudText} na místo {kam}");
+                                praveSiSednul = true;
+                            }
+                            posledniPoziceOsoby[id] = klic;
                             osobaSedela[id] = true;
                         }
                     }
                     else
                     {
+                        // Prvně viděn na sedadle
                         posledniPoziceOsoby[id] = klic;
                         osobaSedela[id] = true;
+                        praveSiSednul = true;
+                    }
+
+                    // LOGIKA PŘISEDNUTÍ
+                    if (praveSiSednul && soused != null)
+                    {
+                        pocetPrisednuti++;
+                        string nSedadla = ZiskejNazevMista(klic);
+                        string nSousedSedadla = ZiskejNazevMista($"{soused.Radek},{soused.Sloupec}");
+                        // FORMAT: 23:35 Žena [10] si přisedla na místo S k cestujícímu: muž [8] místo T
+                        poznamkyPrisednuti.Add($"{zastavka.Cas:HH:mm} {Rod(sedadlo.Stav)} [{id}] si přised{Suf(sedadlo.Stav)} na místo {nSedadla} k cestujícímu: {RodMaly(soused.Stav)} [{soused.IdOsoby}] místo {nSousedSedadla}");
                     }
                 }
 
+                // 3. Procházení stojících lidí
                 if (sedadlo.StojiciPasazeri != null)
                 {
                     foreach (var p in sedadlo.StojiciPasazeri)
@@ -1096,17 +1207,44 @@ public partial class SettingsPage : ContentPage
                         if (p.IdOsoby.HasValue)
                         {
                             int id = p.IdOsoby.Value;
+                            string nazevZony = string.IsNullOrEmpty(sedadlo.Nazev) ? "zóna" : $"zóna {sedadlo.Nazev}";
                             unikatniLideTotal.Add(id);
                             unikatniStojici.Add(id);
-                            string klic = $"{sedadlo.Radek},{sedadlo.Sloupec}";
-                            posledniPoziceOsoby[id] = klic;
-                            osobaSedela[id] = false;
+
+                            if (posledniPoziceOsoby.ContainsKey(id))
+                            {
+                                if (osobaSedela[id])
+                                {
+                                    // STOUPL SI (Sedadlo -> Stání)
+                                    pocetZmenaStavu++;
+                                    string odkud = ZiskejNazevMista(posledniPoziceOsoby[id]);
+
+                                    // FORMAT: 23:35 Muž [1] si stoupl z místa Q do zóny Q
+                                    poznamkyZmenaStavu.Add($"{zastavka.Cas:HH:mm} {Rod(p.Pohlavi)} [{id}] si stoup{Suf(p.Pohlavi)} z místa {odkud} do {nazevZony}");
+                                }
+                                posledniPoziceOsoby[id] = nazevZony;
+                                osobaSedela[id] = false;
+                            }
+                            else
+                            {
+                                posledniPoziceOsoby[id] = nazevZony;
+                                osobaSedela[id] = false;
+                            }
                         }
                     }
                 }
             }
         }
 
+        // Výpočet dvojic ve čtyřsedačkách (2-3 lidi = 1 pár, 4 lidi = 2 páry)
+        int paryCtyrsedacky = 0;
+        foreach (var kvp in maxObsazenostClustery)
+        {
+            if (kvp.Value == 2 || kvp.Value == 3) paryCtyrsedacky += 1;
+            else if (kvp.Value == 4) paryCtyrsedacky += 2;
+        }
+
+        // --- GENEROVÁNÍ HTML ---
         var sb = new StringBuilder();
         sb.AppendLine("<h2>Statistika a obsazenost</h2>");
         sb.AppendLine("<table style='width:100%; border-collapse: collapse; margin-bottom: 20px; font-family: sans-serif; font-size: 0.9em;'>");
@@ -1116,27 +1254,187 @@ public partial class SettingsPage : ContentPage
 
         sb.AppendLine($"<tr><th style='{styleTh}'>Kategorie</th><th style='{styleTh}'>Počet / záznam</th></tr>");
         sb.AppendLine($"<tr><td style='{styleTd}'><b>Celkový počet lidí v dohledu</b></td><td style='{styleTd}'>{unikatniLideTotal.Count}</td></tr>");
-        sb.AppendLine($"<tr><td style='{styleTd}'><b>Čtyřsedačka (Vis-à-Vis)</b></td><td style='{styleTd}'>{lideCtyrsedacka.Count}</td></tr>");
+
+        sb.AppendLine($"<tr><td style='{styleTd}'><b>Čtyřsedačka – ve směru – u okna</b></td><td style='{styleTd}'>{lideCtyrSmerOkno.Count}</td></tr>");
+        sb.AppendLine($"<tr><td style='{styleTd}'><b>Čtyřsedačka – ve směru – do uličky</b></td><td style='{styleTd}'>{lideCtyrSmerUlicka.Count}</td></tr>");
+        sb.AppendLine($"<tr><td style='{styleTd}'><b>Čtyřsedačka – proti směru – u okna</b></td><td style='{styleTd}'>{lideCtyrProtiOkno.Count}</td></tr>");
+        sb.AppendLine($"<tr><td style='{styleTd}'><b>Čtyřsedačka – proti směru – do uličky</b></td><td style='{styleTd}'>{lideCtyrProtiUlicka.Count}</td></tr>");
+
         if (lideJednoProtiSobe.Count > 0) sb.AppendLine($"<tr><td style='{styleTd}'><b>Jednosedačka (proti sobě)</b></td><td style='{styleTd}'>{lideJednoProtiSobe.Count}</td></tr>");
         sb.AppendLine($"<tr><td style='{styleTd}'><b>Dvojsedačka – u okna</b></td><td style='{styleTd}'>{lideDvojsedackaOkno.Count}</td></tr>");
         sb.AppendLine($"<tr><td style='{styleTd}'><b>Dvojsedačka – do uličky</b></td><td style='{styleTd}'>{lideDvojsedackaUlicka.Count}</td></tr>");
         sb.AppendLine($"<tr><td style='{styleTd}'><b>Jednosedačka (klasická)</b></td><td style='{styleTd}'>{lideJednosedacka.Count}</td></tr>");
         if (lideNaBoku.Count > 0) sb.AppendLine($"<tr><td style='{styleTd}'><b>Pás sedaček na boku</b></td><td style='{styleTd}'>{lideNaBoku.Count}</td></tr>");
         sb.AppendLine($"<tr><td style='{styleTd}'><b>Stojící cestující</b></td><td style='{styleTd}'>{unikatniStojici.Count}</td></tr>");
-        sb.AppendLine($"<tr><td style='{styleTd}'><b>Dvojice (v rámci dvojsedaček)</b></td><td style='{styleTd}'>{unikatniDvojice.Count} párů ({unikatniDvojice.Count * 2} osoby)</td></tr>");
-        sb.AppendLine($"<tr><td style='{styleTd}'><b>Přisedají si (přesednutí)</b></td><td style='{styleTd}'>{pocetPresednuti}</td></tr>");
+        sb.AppendLine($"<tr><td style='{styleTd}'><b>Dvojice (v rámci dvojsedaček)</b></td><td style='{styleTd}'>{unikatniDvojice.Count}</td></tr>");
+        sb.AppendLine($"<tr><td style='{styleTd}'><b>Dvojice (v rámci čtyřsedaček)</b></td><td style='{styleTd}'>{paryCtyrsedacky}</td></tr>");
+
+        sb.AppendLine($"<tr><td style='{styleTd}'><b>Přesedli si (změna místa sezení)</b></td><td style='{styleTd}'>{pocetPresednuti}</td></tr>");
+        sb.AppendLine($"<tr><td style='{styleTd}'><b>Přisedli si k někomu</b></td><td style='{styleTd}'>{pocetPrisednuti}</td></tr>");
+        sb.AppendLine($"<tr><td style='{styleTd}'><b>Změna stavu (stoupl/sedl si)</b></td><td style='{styleTd}'>{pocetZmenaStavu}</td></tr>");
+
         sb.AppendLine("</table>");
 
+        // Výpis logů
         if (poznamkyPresedani.Count > 0)
         {
-            sb.AppendLine("<div style='background-color: #fff9c4; padding: 10px; border-radius: 5px; font-size: 0.85em; margin-bottom: 20px;'>");
-            sb.AppendLine("<strong>Poznámky k přesedajícím:</strong><ul style='margin-top:5px; margin-bottom:0;'>");
+            sb.AppendLine("<div style='background-color: #fff3e0; padding: 10px; border-radius: 5px; font-size: 0.85em; margin-bottom: 10px;'>");
+            sb.AppendLine("<strong>🔄 Přesedání (změna sedadla):</strong><ul style='margin-top:5px; margin-bottom:0; padding-left: 20px;'>");
             foreach (var pozn in poznamkyPresedani) sb.AppendLine($"<li>{pozn}</li>");
+            sb.AppendLine("</ul></div>");
+        }
+        if (poznamkyPrisednuti.Count > 0)
+        {
+            sb.AppendLine("<div style='background-color: #e8f5e9; padding: 10px; border-radius: 5px; font-size: 0.85em; margin-bottom: 10px;'>");
+            sb.AppendLine("<strong>👥 Přisednutí k někomu:</strong><ul style='margin-top:5px; margin-bottom:0; padding-left: 20px;'>");
+            foreach (var pozn in poznamkyPrisednuti) sb.AppendLine($"<li>{pozn}</li>");
+            sb.AppendLine("</ul></div>");
+        }
+        if (poznamkyZmenaStavu.Count > 0)
+        {
+            sb.AppendLine("<div style='background-color: #e3f2fd; padding: 10px; border-radius: 5px; font-size: 0.85em; margin-bottom: 10px;'>");
+            sb.AppendLine("<strong>↕️ Změna stavu (Sedl/Stoupl si):</strong><ul style='margin-top:5px; margin-bottom:0; padding-left: 20px;'>");
+            foreach (var pozn in poznamkyZmenaStavu) sb.AppendLine($"<li>{pozn}</li>");
             sb.AppendLine("</ul></div>");
         }
 
         return sb.ToString();
     }
+
+    // =================================================================================
+    // METODA PRO GENEROVÁNÍ CELKOVÉ STATISTIKY Z HISTORIE S GRAFY (CHART.JS)
+    // =================================================================================
+    private async void OnCelkovaStatistikaClicked(object sender, EventArgs e)
+    {
+        if (_nacteneJizdy.Count == 0) { await DisplayAlert("Chyba", "Žádné jízdy v historii k vyhodnocení.", "OK"); return; }
+
+        int totalMuzi = 0, totalZeny = 0, totalJa = 0;
+        int tDeti = 0, tAdolescenti = 0, tDospeli = 0, tSeniori = 0;
+        int totalSedici = 0, totalStojici = 0;
+
+        foreach (var jizda in _nacteneJizdy)
+        {
+            var zaznamLidi = new Dictionary<int, (StavSedadla pohlavi, VekovaSkupina vek, bool stal)>();
+
+            foreach (var zastavka in jizda.Zastavky)
+            {
+                foreach (var sedadlo in zastavka.ObsazenaSedadla)
+                {
+                    if (sedadlo.IdOsoby.HasValue && sedadlo.Orientace != 0)
+                    {
+                        if (!zaznamLidi.ContainsKey(sedadlo.IdOsoby.Value))
+                            zaznamLidi[sedadlo.IdOsoby.Value] = (sedadlo.Stav, sedadlo.Vek, false);
+                    }
+                    if (sedadlo.StojiciPasazeri != null)
+                    {
+                        foreach (var p in sedadlo.StojiciPasazeri)
+                        {
+                            if (p.IdOsoby.HasValue)
+                            {
+                                if (!zaznamLidi.ContainsKey(p.IdOsoby.Value))
+                                    zaznamLidi[p.IdOsoby.Value] = (p.Pohlavi, p.Vek, true);
+                                else
+                                {
+                                    var curr = zaznamLidi[p.IdOsoby.Value];
+                                    zaznamLidi[p.IdOsoby.Value] = (curr.pohlavi, curr.vek, true);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            foreach (var clovek in zaznamLidi.Values)
+            {
+                if (clovek.pohlavi == StavSedadla.Muz) totalMuzi++;
+                else if (clovek.pohlavi == StavSedadla.Zena || clovek.pohlavi == StavSedadla.ZenaKocarek) totalZeny++;
+                else if (clovek.pohlavi == StavSedadla.Ja) totalJa++;
+
+                if (clovek.vek == VekovaSkupina.Dite) tDeti++;
+                else if (clovek.vek == VekovaSkupina.Adolescent) tAdolescenti++;
+                else if (clovek.vek == VekovaSkupina.Dospely) tDospeli++;
+                else if (clovek.vek == VekovaSkupina.Senior) tSeniori++;
+
+                if (clovek.stal) totalStojici++;
+                else totalSedici++;
+            }
+        }
+
+        var sb = new StringBuilder();
+        sb.AppendLine("<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1.0'>");
+        sb.AppendLine("<title>Celková statistika TramvajTracker</title>");
+        sb.AppendLine("<script src='https://cdn.jsdelivr.net/npm/chart.js'></script>");
+        sb.AppendLine("<style>");
+        sb.AppendLine("body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f5f5f5; color: #333; padding: 20px; }");
+        sb.AppendLine(".container { max-width: 900px; margin: 0 auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }");
+        sb.AppendLine("h1 { text-align: center; color: #673AB7; margin-bottom: 5px; }");
+        sb.AppendLine(".subtitle { text-align: center; color: #777; margin-bottom: 30px; }");
+        sb.AppendLine(".grid-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 30px; }");
+        sb.AppendLine(".chart-card { background: #fafafa; padding: 20px; border-radius: 10px; border: 1px solid #eee; text-align: center; }");
+        sb.AppendLine(".info-box { background: #e8eaf6; padding: 15px; border-radius: 8px; margin-bottom: 20px; text-align: center; font-weight: bold; color: #3f51b5; }");
+        sb.AppendLine("</style></head><body>");
+
+        sb.AppendLine("<div class='container'>");
+        sb.AppendLine("<h1>📈 Celková Datová Analýza</h1>");
+        sb.AppendLine($"<div class='subtitle'>Vyhodnoceno z {_nacteneJizdy.Count} jízd historie</div>");
+
+        // Info box s celkovým počtem (včetně Já)
+        sb.AppendLine($"<div class='info-box'>Celkem zaznamenáno {totalMuzi + totalZeny + totalJa} unikátních osob (včetně tebe).</div>");
+
+        sb.AppendLine("<div class='grid-charts'>");
+
+        // Graf 1: Pohlaví (BEZ JÁ)
+        sb.AppendLine("<div class='chart-card'><h3>Pohlaví (Cestující)</h3><canvas id='chartPohlavi'></canvas></div>");
+        // Graf 2: Věk
+        sb.AppendLine("<div class='chart-card'><h3>Věkové Skupiny</h3><canvas id='chartVek'></canvas></div>");
+        // Graf 3: Stojící vs Sedící
+        sb.AppendLine("<div class='chart-card'><h3>Sezení vs. Stání</h3><canvas id='chartPozice'></canvas></div>");
+
+        sb.AppendLine("</div></div>");
+
+        sb.AppendLine("<script>");
+        // Chart.js konfigurace
+        sb.AppendLine($@"
+    const ctxPohlavi = document.getElementById('chartPohlavi').getContext('2d');
+    new Chart(ctxPohlavi, {{
+        type: 'doughnut',
+        data: {{
+            labels: ['Muži ({totalMuzi})', 'Ženy ({totalZeny})'], 
+            datasets: [{{ data: [{totalMuzi}, {totalZeny}], backgroundColor: ['#42A5F5', '#EC407A'] }}]
+        }}
+    }});
+
+    const ctxVek = document.getElementById('chartVek').getContext('2d');
+    new Chart(ctxVek, {{
+        type: 'pie',
+        data: {{
+            labels: ['Děti ({tDeti})', 'Adolescenti ({tAdolescenti})', 'Dospělí ({tDospeli})', 'Senioři ({tSeniori})'],
+            datasets: [{{ data: [{tDeti}, {tAdolescenti}, {tDospeli}, {tSeniori}], backgroundColor: ['#66BB6A', '#AB47BC', '#26A69A', '#FFA726'] }}]
+        }}
+    }});
+
+    const ctxPozice = document.getElementById('chartPozice').getContext('2d');
+    new Chart(ctxPozice, {{
+        type: 'doughnut',
+        data: {{
+            labels: ['Pouze seděli ({totalSedici})', 'Někdy stáli ({totalStojici})'],
+            datasets: [{{ data: [{totalSedici}, {totalStojici}], backgroundColor: ['#78909C', '#FFCA28'] }}]
+        }}
+    }});
+    ");
+        sb.AppendLine("</script></body></html>");
+
+        string fileName = $"Celkova_Statistika_{DateTime.Now:yyyyMMdd_HHmm}.html";
+        string filePath = System.IO.Path.Combine(FileSystem.CacheDirectory, fileName);
+        await File.WriteAllTextAsync(filePath, sb.ToString());
+
+        await Share.RequestAsync(new ShareFileRequest
+        {
+            Title = "Celková Statistika",
+            File = new ShareFile(filePath)
+        });
+    }
+
 
     // =================================================================================
     // NOVÁ METODA 2: AUTOMATICKÁ ANALÝZA CHOVÁNÍ (S vylepšeným popisem)
@@ -1194,6 +1492,34 @@ public partial class SettingsPage : ContentPage
             return $"{typStr} {smerStr} {poziceStr}".Trim();
         }
 
+        // MAPA DVEŘÍ pro výpočet vzdálenosti
+        var mapaDveriSouradnice = new Dictionary<string, List<(int r, int s)>>();
+        var mapaDveriNazvy = new Dictionary<string, string>();
+        char oznaceniDveri = 'α';
+        int tempIdx = 0;
+        for (int r = 0; r < config.PocetRad; r++)
+        {
+            for (int s = 0; s < config.PocetSloupcu; s++)
+            {
+                if (tempIdx < config.MapaData.Count)
+                {
+                    int k = config.MapaData[tempIdx++];
+                    if (k == 9)
+                    {
+                        string nazev = null;
+                        if (mapaDveriNazvy.ContainsKey($"{r},{s - 1}")) nazev = mapaDveriNazvy[$"{r},{s - 1}"];
+                        else if (mapaDveriNazvy.ContainsKey($"{r - 1},{s}")) nazev = mapaDveriNazvy[$"{r - 1},{s}"];
+
+                        if (nazev == null) { nazev = oznaceniDveri.ToString(); oznaceniDveri++; }
+
+                        mapaDveriNazvy[$"{r},{s}"] = nazev;
+                        if (!mapaDveriSouradnice.ContainsKey(nazev)) mapaDveriSouradnice[nazev] = new List<(int, int)>();
+                        mapaDveriSouradnice[nazev].Add((r, s));
+                    }
+                }
+            }
+        }
+
         for (int i = 0; i < jizda.Zastavky.Count; i++)
         {
             var aktualniZastavka = jizda.Zastavky[i];
@@ -1222,7 +1548,15 @@ public partial class SettingsPage : ContentPage
                         string vekStr = PrelozVek(clen.Vek);
                         string nazevSedadla = mapaNazvu.ContainsKey($"{clen.Radek},{clen.Sloupec}") ? mapaNazvu[$"{clen.Radek},{clen.Sloupec}"] : "?";
                         string popis = ZiskejPopisMista(clen.Radek, clen.Sloupec, clen.Orientace);
-                        popisyClenu.Add($"{rod} [{clen.IdOsoby}] ({vekStr}) (sedadlo {nazevSedadla} - {popis})");
+
+                        string infoVzdalenost = "";
+                        if (!string.IsNullOrEmpty(clen.VstupniDvere) && mapaDveriSouradnice.ContainsKey(clen.VstupniDvere))
+                        {
+                            int dist = SpocitatVzdalenost(clen.Radek, clen.Sloupec, mapaDveriSouradnice[clen.VstupniDvere]);
+                            infoVzdalenost = $" (od dveří {clen.VstupniDvere} ušel/ušla {dist} políček)";
+                        }
+
+                        popisyClenu.Add($"{rod} [{clen.IdOsoby}] ({vekStr}) na sedadlo {nazevSedadla} ({popis}){infoVzdalenost}");
                     }
 
                     string odhadVztahu = OdhadnoutVztah(clenove);
@@ -1233,9 +1567,17 @@ public partial class SettingsPage : ContentPage
                 }
             }
 
-            // B) DETEKCE VETŘELCŮ
+            // B) DETEKCE VETŘELCŮ + VZDÁLENOSTI
             foreach (var novacek in nastupujici)
             {
+                // Výpočet vzdálenosti pro každého nováčka
+                string infoVzdalenost = "";
+                if (!string.IsNullOrEmpty(novacek.VstupniDvere) && mapaDveriSouradnice.ContainsKey(novacek.VstupniDvere))
+                {
+                    int dist = SpocitatVzdalenost(novacek.Radek, novacek.Sloupec, mapaDveriSouradnice[novacek.VstupniDvere]);
+                    infoVzdalenost = $" (ušel {dist} políček od dveří {novacek.VstupniDvere})";
+                }
+
                 if (novacek.Orientace != 0)
                 {
                     if (MaSouseda(novacek, aktualniZastavka.ObsazenaSedadla) && pocetVolnychDvojsedacek > 2)
@@ -1249,7 +1591,7 @@ public partial class SettingsPage : ContentPage
                             string popis = ZiskejPopisMista(novacek.Radek, novacek.Sloupec, novacek.Orientace);
 
                             sb.AppendLine($"<li>⚠️ <b>{aktualniZastavka.Cas:HH:mm}</b>: " +
-                                          $"{rod} [{novacek.IdOsoby}] ({vekStr}) si přisedl(a) na místo {nazev} ({popis}) k Osobě [{sousedId}], " +
+                                          $"{rod} [{novacek.IdOsoby}] ({vekStr}) si přisedl(a) na místo {nazev} ({popis}) k Osobě [{sousedId}]{infoVzdalenost}, " +
                                           $"ačkoliv v voze bylo cca {pocetVolnychDvojsedacek} zcela volných dvojsedaček. " +
                                           $"<span style='color:orange'>(Narušení zóny)</span></li>");
                         }
@@ -1258,10 +1600,14 @@ public partial class SettingsPage : ContentPage
                 // C) PREFERENCE STÁNÍ
                 else if (novacek.Orientace == 0 && pocetVolnychSedadle > 10)
                 {
-                    // Zde nemáme přístup k objektu Pasazer (protože iterujeme Sedadla), takže pohlavi/věk je složitější získat.
-                    // Pro jednoduchost to necháme bez detailů nebo bychom museli iterovat StojiciPasazeri.
-                    sb.AppendLine($"<li>🧍 <b>{aktualniZastavka.Cas:HH:mm}</b>: " +
-                                  $"Osoba [{novacek.IdOsoby}] zůstal(a) stát, i když je v voze {pocetVolnychSedadle} volných míst k sezení.</li>");
+                    var pasazerInfo = novacek.StojiciPasazeri?.FirstOrDefault(p => p.IdOsoby == novacek.IdOsoby);
+                    if (pasazerInfo != null)
+                    {
+                        string rod = pasazerInfo.Pohlavi == StavSedadla.Zena || pasazerInfo.Pohlavi == StavSedadla.ZenaKocarek ? "Žena" : "Muž";
+                        string vekStr = PrelozVek(pasazerInfo.Vek);
+                        sb.AppendLine($"<li>🧍 <b>{aktualniZastavka.Cas:HH:mm}</b>: " +
+                                     $"{rod} [{pasazerInfo.IdOsoby}] ({vekStr}) zůstal(a) stát, i když je v voze {pocetVolnychSedadle} volných míst k sezení.</li>");
+                    }
                 }
             }
         }
@@ -1270,7 +1616,16 @@ public partial class SettingsPage : ContentPage
         return sb.ToString();
     }
 
-    // --- POMOCNÉ METODY PRO ANALÝZU ---
+    private int SpocitatVzdalenost(int rS, int sS, List<(int r, int s)> dvereCoords)
+    {
+        int min = int.MaxValue;
+        foreach (var d in dvereCoords)
+        {
+            int dist = Math.Abs(rS - d.r) + Math.Abs(sS - d.s);
+            if (dist < min) min = dist;
+        }
+        return min;
+    }
 
     private string OdhadnoutVztah(List<Sedadlo> lide)
     {
@@ -1289,7 +1644,7 @@ public partial class SettingsPage : ContentPage
 
             bool maDite = p1.Vek == VekovaSkupina.Dite || p2.Vek == VekovaSkupina.Dite;
 
-            if (maDite) return "Pravděpodobně příbuzní";
+            if (maDite) return "Pravděpodobně příbuzní (rodič s dítětem)";
 
             if (!stejnePohlavi && stejnaVekovaSkupina)
             {
@@ -1298,14 +1653,14 @@ public partial class SettingsPage : ContentPage
                 return "Nejspíš pár";
             }
 
-            if (stejnePohlavi && stejnaVekovaSkupina) return "Pravděpodobně přátelé";
+            if (stejnePohlavi && stejnaVekovaSkupina) return "Pravděpodobně přátelé/kolegové";
 
             return "Pravděpodobně známí";
         }
         else if (lide.Count > 2)
         {
             if (lide.Any(x => x.Vek == VekovaSkupina.Dite)) return "Pravděpodobně rodina";
-            return "Skupina";
+            return "Větší skupina";
         }
         return "Neznámý vztah";
     }

@@ -8,11 +8,11 @@
     <ScrollView Padding="20">
         <VerticalStackLayout Spacing="25">
 
-            <Label Text="1. HTML Report" FontSize="20" FontAttributes="Bold" TextColor="{AppThemeBinding Light=Black, Dark=White}"/>
+            <Label Text="1. HTML Export (Log + Plánek)" FontSize="20" FontAttributes="Bold" TextColor="{AppThemeBinding Light=Black, Dark=White}"/>
    
             <Frame BackgroundColor="{AppThemeBinding Light=#F5F5F5, Dark=#1E1E1E}" BorderColor="Gray" CornerRadius="10">
                 <VerticalStackLayout Spacing="10">
-                    <Label Text="Vyber jízdu pro generování logu:" TextColor="Gray" FontSize="12"/>
+                    <Label Text="Vyber jízdu pro vygenerování reportu:" TextColor="Gray"/>
                     
                     <Picker x:Name="PickerJizdy" Title="-- Vyber jízdu z historie --" 
                             BackgroundColor="{AppThemeBinding Light=White, Dark=#333}" 
@@ -24,45 +24,42 @@
                             TextColor="White" 
                             FontAttributes="Bold"
                             HeightRequest="50"
-                            CornerRadius="8"/>
+                            LineBreakMode="WordWrap"
+                            FontSize="14"/>
                     
-                    <Label Text="Report se otevře v prohlížeči. Obsahuje mapu a log." 
+                    <Label Text="Report se otevře v prohlížeči. Obsahuje mapu sedadel a detailní log." 
                            FontSize="11" TextColor="Gray" HorizontalOptions="Center"/>
                 </VerticalStackLayout>
             </Frame>
 
-            <Label Text="2. Data a Exporty" FontSize="20" FontAttributes="Bold" TextColor="{AppThemeBinding Light=Black, Dark=White}"/>
+            <Label Text="2. Záloha Dat (JSON)" FontSize="20" FontAttributes="Bold" TextColor="{AppThemeBinding Light=Black, Dark=White}"/>
             
             <Frame BackgroundColor="{AppThemeBinding Light=#F5F5F5, Dark=#1E1E1E}" BorderColor="Gray" CornerRadius="10">
                 <VerticalStackLayout Spacing="15">
                     
-                    <Label Text="Export (Uložit)" FontAttributes="Bold" TextColor="{AppThemeBinding Light=Black, Dark=White}"/>
+                    <Label Text="Export (Uložit do souboru)" FontAttributes="Bold" TextColor="{AppThemeBinding Light=Black, Dark=White}"/>
+                    <Label Text="Vytvoří .json soubor, který můžeš sdílet nebo uložit." FontSize="11" TextColor="Gray"/>
              
-                    <Grid RowDefinitions="Auto, Auto" ColumnDefinitions="*,*" ColumnSpacing="10" RowSpacing="10">
-                        
-                        <Button Grid.Row="0" Grid.Column="0" Text="JSON MODELY" Clicked="OnExportModely" 
-                                BackgroundColor="Black" TextColor="White" FontSize="11" HeightRequest="45" CornerRadius="8"/>
-                        
-                        <Button Grid.Row="0" Grid.Column="1" Text="JSON HISTORIE" Clicked="OnExportHistorie" 
-                                BackgroundColor="Black" TextColor="White" FontSize="11" HeightRequest="45" CornerRadius="8"/>
-
-                        <Button Grid.Row="1" Grid.Column="0" Text="EXCEL (CSV)" Clicked="OnExportCSVClicked" 
-                                BackgroundColor="#107C41" TextColor="White" FontAttributes="Bold" FontSize="11" HeightRequest="45" CornerRadius="8"/>
-                        
-                        <Button Grid.Row="1" Grid.Column="1" Text="GIF JÍZDY" Clicked="OnGenerovatGifClicked" 
-                                BackgroundColor="#E91E63" TextColor="White" FontAttributes="Bold" FontSize="11" HeightRequest="45" CornerRadius="8"/>
-                    </Grid>
-
-                    <BoxView HeightRequest="1" Color="Gray" Opacity="0.5"/>
-
-                    <Label Text="Import (Načíst)" FontAttributes="Bold" TextColor="{AppThemeBinding Light=Black, Dark=White}"/>
-                    <Label Text="Pozor: Import přepíše stávající data!" FontSize="11" TextColor="Red"/>
-        
                     <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-                        <Button Text="NAČÍST MODELY" Clicked="OnImportModely" BackgroundColor="#D32F2F" TextColor="White" FontSize="11" HeightRequest="45" CornerRadius="8"/>
-                        <Button Grid.Column="1" Text="NAČÍST HISTORII" Clicked="OnImportHistorie" BackgroundColor="#D32F2F" TextColor="White" FontSize="11" HeightRequest="45" CornerRadius="8"/>
+                        <Button Text="EXPORT MODELŮ" Clicked="OnExportModely" BackgroundColor="Black" TextColor="White"
+                                LineBreakMode="WordWrap" FontSize="12" HeightRequest="50"/>
+                        <Button Grid.Column="1" Text="EXPORT HISTORIE" Clicked="OnExportHistorie" BackgroundColor="Black" TextColor="White"
+                                LineBreakMode="WordWrap" FontSize="12" HeightRequest="50"/>
                     </Grid>
-                   
+
+                    <BoxView HeightRequest="1" Color="Gray"/>
+
+                    <Label Text="Import (Načíst ze souboru)" FontAttributes="Bold" TextColor="{AppThemeBinding Light=Black, Dark=White}"/>
+                    <Label Text="Vyber dříve uložený .json soubor z telefonu." FontSize="11" TextColor="Gray"/>
+                    
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                        <Button Text="NAČÍST MODELY" Clicked="OnImportModely" BackgroundColor="#D32F2F" TextColor="White"
+                                LineBreakMode="WordWrap" FontSize="12" HeightRequest="50"/>
+                        <Button Grid.Column="1" Text="NAČÍST HISTORII" Clicked="OnImportHistorie" BackgroundColor="#D32F2F" TextColor="White"
+                                LineBreakMode="WordWrap" FontSize="12" HeightRequest="50"/>
+                    </Grid>
+                    
+                    <Label Text="Pozor: Import přepíše stávající data!" TextColor="Red" FontSize="10" HorizontalOptions="Center"/>
                 </VerticalStackLayout>
             </Frame>
 

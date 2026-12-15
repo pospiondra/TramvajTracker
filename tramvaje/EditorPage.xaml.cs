@@ -22,93 +22,6 @@ public partial class EditorPage : ContentPage
         NacistSeznamSouboru();
     }
 
-    // =================================================================================
-    // NOVÉ METODY: DUPLIKACE A MAZÁNÍ
-    // =================================================================================
-
-    private async void OnDuplikovatModelClicked(object sender, EventArgs e)
-    {
-        // 1. Kontrola výběru
-        if (PickerEdit.SelectedIndex == -1 || PickerEdit.SelectedItem == null)
-        {
-            await DisplayAlert("Chyba", "Vyber model ze seznamu, který chceš zkopírovat.", "OK");
-            return;
-        }
-
-        string stareJmeno = PickerEdit.SelectedItem.ToString();
-
-        // 2. Dotaz na nové jméno
-        string noveJmeno = await DisplayPromptAsync("Duplikovat", $"Zadej název kopie pro vůz '{stareJmeno}':", "OK", "Zrušit");
-
-        if (string.IsNullOrWhiteSpace(noveJmeno)) return;
-
-        string staraCesta = Path.Combine(FileSystem.AppDataDirectory, $"tram_{stareJmeno.Replace(" ", "_")}.json");
-        string novaCesta = Path.Combine(FileSystem.AppDataDirectory, $"tram_{noveJmeno.Replace(" ", "_")}.json");
-
-        // 3. Načtení, úprava a uložení
-        if (File.Exists(staraCesta))
-        {
-            try
-            {
-                var json = await File.ReadAllTextAsync(staraCesta);
-                var config = JsonSerializer.Deserialize<TramvajConfig>(json);
-
-                if (config != null)
-                {
-                    config.Nazev = noveJmeno; // Aktualizovat název uvnitř objektu
-
-                    await File.WriteAllTextAsync(novaCesta, JsonSerializer.Serialize(config));
-
-                    // 4. Refresh UI
-                    NacistSeznamSouboru();
-                    await DisplayAlert("Hotovo", $"Vytvořena kopie: {noveJmeno}", "OK");
-                }
-            }
-            catch (Exception ex)
-            {
-                await DisplayAlert("Chyba", $"Kopírování selhalo: {ex.Message}", "OK");
-            }
-        }
-    }
-
-    private async void OnSmazatModelClicked(object sender, EventArgs e)
-    {
-        if (PickerEdit.SelectedIndex == -1 || PickerEdit.SelectedItem == null)
-        {
-            await DisplayAlert("Info", "Není vybrán žádný model ke smazání.", "OK");
-            return;
-        }
-
-        string jmeno = PickerEdit.SelectedItem.ToString();
-
-        bool smazat = await DisplayAlert("Smazat?", $"Opravdu chceš trvale smazat vůz '{jmeno}'?", "ANO, SMAZAT", "Zrušit");
-        if (!smazat) return;
-
-        string cesta = Path.Combine(FileSystem.AppDataDirectory, $"tram_{jmeno.Replace(" ", "_")}.json");
-
-        if (File.Exists(cesta))
-        {
-            try
-            {
-                File.Delete(cesta);
-
-                // Reset editoru a seznamu
-                OnResetClicked(this, EventArgs.Empty);
-                NacistSeznamSouboru();
-
-                await DisplayAlert("Hotovo", "Model byl smazán.", "OK");
-            }
-            catch (Exception ex)
-            {
-                await DisplayAlert("Chyba", $"Nepodařilo se smazat soubor: {ex.Message}", "OK");
-            }
-        }
-    }
-
-    // =================================================================================
-    // HLAVNÍ LOGIKA EDITORU (GRID, KLIKÁNÍ, KRESLENÍ)
-    // =================================================================================
-
     private void OnRezimChanged(object sender, CheckedChangedEventArgs e)
     {
         AktualizujStavTlacitek();
@@ -122,9 +35,51 @@ public partial class EditorPage : ContentPage
         bool jeRezimMrizky = radioMrizka != null && radioMrizka.IsChecked;
 
         if (ToolsGrid != null) ToolsGrid.IsVisible = jeRezimMrizky;
-        if (LblInfoEdit != null) LblInfoEdit.Text = jeRezimMrizky ? "Režim Mřížky: Označ buňku a přidej/uber řádky" : "Režim Obsahu: Klikni na buňku pro změnu typu";
+        if (LblInfoEdit != null) LblInfoEdit.Text = jeRezimMrizky ? "Režim Mřížky" : "Režim Obsahu";
     }
 
+    private async void OnSmazatModelClicked(object sender, EventArgs e)
+    {
+        // 1. Kontrola, zda je něco vybráno
+        if (PickerEdit.SelectedIndex == -1 || PickerEdit.SelectedItem == null)
+        {
+            await DisplayAlert("Chyba", "Není vybrán žádný model ke smazání.", "OK");
+            return;
+        }
+
+        string nazevModelu = PickerEdit.SelectedItem.ToString();
+
+        // 2. Potvrzení od uživatele
+        bool smazat = await DisplayAlert("Smazat model?",
+            $"Opravdu chceš nenávratně smazat vůz '{nazevModelu}'?",
+            "ANO, SMAZAT", "Zrušit");
+
+        if (!smazat) return;
+
+        // 3. Sestavení cesty k souboru (stejná logika jako v OnEditTramvajSelected)
+        string soubor = $"tram_{nazevModelu.Replace(" ", "_")}.json";
+        string cesta = Path.Combine(FileSystem.AppDataDirectory, soubor);
+
+        if (File.Exists(cesta))
+        {
+            try
+            {
+                File.Delete(cesta); // Smazání souboru
+
+                // 4. Reset UI
+                OnResetClicked(this, EventArgs.Empty);
+                NacistSeznamSouboru(); // Obnovit seznam v Pickeru
+
+                await DisplayAlert("Hotovo", "Model byl smazán.", "OK");
+            }
+            catch (Exception ex)
+            {
+                await DisplayAlert("Chyba", $"Nepodařilo se smazat soubor: {ex.Message}", "OK");
+            }
+        }
+    }
+
+    // ZMĚNA NA ASYNC, ABYCHOM MOHLI POUŽÍT AWAIT DISPLAYACTIONSHEET
     private async void OnBunkaClicked(object sender, EventArgs e)
     {
         var btn = (Button)sender;
@@ -134,13 +89,12 @@ public partial class EditorPage : ContentPage
 
         if (radioMrizka != null && radioMrizka.IsChecked)
         {
-            // Režim mřížky -> pouze označujeme pro přidání/odebrání řádků
             oznacenyRadek = r; oznacenySloupec = s;
             VykresliEditor();
         }
         else
         {
-            // Režim obsahu -> měníme typ sedadla/objektu
+            // MÍSTO ROTACE ČÍSEL ZOBRAZÍME MENU
             string akce = await DisplayActionSheet("Vyber prvek", "Zrušit", null,
                 "Ulička (Prázdné)",
                 "Sedadlo ▲ (Směr jízdy)",
@@ -174,6 +128,8 @@ public partial class EditorPage : ContentPage
             }
         }
     }
+
+
 
     private void VykresliEditor()
     {
@@ -219,10 +175,9 @@ public partial class EditorPage : ContentPage
                     case 7: text = "KL"; barva = Colors.DarkSlateGray; break;
                 }
 
-                if (kod != 0 && kod != 5) btn.BackgroundColor = barva;
+                if (kod != 0 && kod != 5) btn.BackgroundColor = barva; // U kódu 5 necháváme transparent
                 btn.Text = text;
 
-                // Zvýraznění výběru v režimu Mřížka
                 if (selectionMode && r == oznacenyRadek && s == oznacenySloupec)
                 {
                     btn.BorderColor = Colors.OrangeRed;
@@ -230,7 +185,8 @@ public partial class EditorPage : ContentPage
                 }
                 else
                 {
-                    btn.BorderColor = Colors.Gray;
+                    if (kod == 5) btn.BorderColor = Colors.Gray; // Stání má šedý rám
+                    else btn.BorderColor = Colors.Gray;
                 }
 
                 btn.Clicked += OnBunkaClicked;
@@ -239,13 +195,8 @@ public partial class EditorPage : ContentPage
         }
     }
 
-    private void VykresliMrizku(int rows, int cols)
-    {
-        aktualniMapa = new int[rows, cols];
-        VykresliEditor();
-    }
+    private void VykresliMrizku(int rows, int cols) { aktualniMapa = new int[rows, cols]; VykresliEditor(); }
 
-    // --- MANIPULACE S MATICÍ (PŘIDAT/UBRAT) ---
     private void OnVlozitRadek(object sender, EventArgs e) { ZmenitMatici(true, true, (oznacenyRadek != -1 ? oznacenyRadek : aktualniMapa.GetLength(0) - 1) + 1); }
     private void OnVlozitSloupec(object sender, EventArgs e) { ZmenitMatici(false, true, (oznacenySloupec != -1 ? oznacenySloupec : aktualniMapa.GetLength(1) - 1) + 1); }
     private void OnSmazatRadek(object sender, EventArgs e) { if (oznacenyRadek != -1) { ZmenitMatici(true, false, oznacenyRadek); oznacenyRadek = -1; } }
@@ -256,9 +207,7 @@ public partial class EditorPage : ContentPage
         int oldR = aktualniMapa.GetLength(0), oldC = aktualniMapa.GetLength(1);
         int newR = isRow ? (isInsert ? oldR + 1 : oldR - 1) : oldR;
         int newC = !isRow ? (isInsert ? oldC + 1 : oldC - 1) : oldC;
-
-        if (newR < 1 || newC < 1) return; // Nemůžeme mít 0 řádků/sloupců
-
+        if (newR < 1 || newC < 1) return;
         int[,] novaMapa = new int[newR, newC];
         for (int r = 0; r < newR; r++)
         {
@@ -267,81 +216,45 @@ public partial class EditorPage : ContentPage
                 int srcR = r, srcS = s;
                 if (isRow) { if (isInsert) { if (r == index) continue; if (r > index) srcR--; } else { if (r >= index) srcR++; } }
                 else { if (isInsert) { if (s == index) continue; if (s > index) srcS--; } else { if (s >= index) srcS++; } }
-
-                // Ochrana proti indexu mimo pole při mazání
-                if (srcR < oldR && srcS < oldC)
-                    novaMapa[r, s] = aktualniMapa[srcR, srcS];
+                novaMapa[r, s] = aktualniMapa[srcR, srcS];
             }
         }
-        aktualniMapa = novaMapa;
-        VykresliEditor();
+        aktualniMapa = novaMapa; VykresliEditor();
     }
-
-    // =================================================================================
-    // NAČÍTÁNÍ A UKLÁDÁNÍ (SOUBOROVÉ OPERACE)
-    // =================================================================================
 
     private void NacistSeznamSouboru()
     {
         if (!Directory.Exists(FileSystem.AppDataDirectory)) return;
         var soubory = Directory.GetFiles(FileSystem.AppDataDirectory, "tram_*.json");
         PickerEdit.Items.Clear();
-        foreach (var cesta in soubory)
-            PickerEdit.Items.Add(Path.GetFileName(cesta).Replace("tram_", "").Replace(".json", "").Replace("_", " "));
+        foreach (var cesta in soubory) PickerEdit.Items.Add(Path.GetFileName(cesta).Replace("tram_", "").Replace(".json", "").Replace("_", " "));
     }
 
     private async void OnUlozitClicked(object sender, EventArgs e)
     {
         if (aktualniMapa == null) return;
-
-        // Vytvoření konfiguračního objektu
         var config = new TramvajConfig { Nazev = EntryNazev.Text, PocetRad = aktualniMapa.GetLength(0), PocetSloupcu = aktualniMapa.GetLength(1) };
-        for (int r = 0; r < config.PocetRad; r++)
-            for (int s = 0; s < config.PocetSloupcu; s++)
-                config.MapaData.Add(aktualniMapa[r, s]);
-
-        // Uložení do JSON
-        string nazevSouboru = $"tram_{config.Nazev.Replace(" ", "_").Replace("/", "-")}.json";
-        await File.WriteAllTextAsync(Path.Combine(FileSystem.AppDataDirectory, nazevSouboru), JsonSerializer.Serialize(config));
-
-        NacistSeznamSouboru();
-        await DisplayAlert("Uloženo", "Model byl úspěšně uložen.", "OK");
+        for (int r = 0; r < config.PocetRad; r++) for (int s = 0; s < config.PocetSloupcu; s++) config.MapaData.Add(aktualniMapa[r, s]);
+        await File.WriteAllTextAsync(Path.Combine(FileSystem.AppDataDirectory, $"tram_{config.Nazev.Replace(" ", "_").Replace("/", "-")}.json"), JsonSerializer.Serialize(config));
+        NacistSeznamSouboru(); await DisplayAlert("Uloženo", "OK", "OK");
     }
 
-    private void OnResetClicked(object sender, EventArgs e)
-    {
-        VykresliMrizku(5, 3);
-        EntryNazev.Text = "Nová Tramvaj";
-        PickerEdit.SelectedIndex = -1;
-    }
+    private void OnResetClicked(object sender, EventArgs e) { VykresliMrizku(5, 3); EntryNazev.Text = "Nová Tramvaj"; }
 
     private async void OnEditTramvajSelected(object sender, EventArgs e)
     {
         if (PickerEdit.SelectedIndex == -1) return;
-
-        string nazev = PickerEdit.Items[PickerEdit.SelectedIndex];
-        string c = Path.Combine(FileSystem.AppDataDirectory, $"tram_{nazev.Replace(" ", "_")}.json");
-
+        string c = Path.Combine(FileSystem.AppDataDirectory, $"tram_{PickerEdit.Items[PickerEdit.SelectedIndex].Replace(" ", "_")}.json");
         if (File.Exists(c))
         {
-            try
+            var conf = JsonSerializer.Deserialize<TramvajConfig>(await File.ReadAllTextAsync(c));
+            if (conf != null)
             {
-                var conf = JsonSerializer.Deserialize<TramvajConfig>(await File.ReadAllTextAsync(c));
-                if (conf != null)
-                {
-                    EntryNazev.Text = conf.Nazev;
-                    aktualniMapa = new int[conf.PocetRad, conf.PocetSloupcu];
-                    int idx = 0;
-                    for (int r = 0; r < conf.PocetRad; r++)
-                        for (int s = 0; s < conf.PocetSloupcu; s++)
-                            if (idx < conf.MapaData.Count) aktualniMapa[r, s] = conf.MapaData[idx++];
-
-                    VykresliEditor();
-                }
-            }
-            catch
-            {
-                // Ignorujeme chyby při načítání vadného JSONu
+                EntryNazev.Text = conf.Nazev;
+                aktualniMapa = new int[conf.PocetRad, conf.PocetSloupcu];
+                int idx = 0;
+                for (int r = 0; r < conf.PocetRad; r++) for (int s = 0; s < conf.PocetSloupcu; s++) if (idx < conf.MapaData.Count) aktualniMapa[r, s] = conf.MapaData[idx++];
+                VykresliEditor();
             }
         }
     }

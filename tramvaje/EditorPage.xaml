@@ -7,8 +7,7 @@
 
 	<ContentPage.ToolbarItems>
 		<ToolbarItem Text="ULOŽIT" Order="Primary" Clicked="OnUlozitClicked" Priority="0"/>
-		<ToolbarItem Text="DUPLIKOVAT" Order="Secondary" Clicked="OnDuplikovatModelClicked" Priority="1"/>
-		<ToolbarItem Text="SMAZAT" Order="Secondary" Clicked="OnSmazatModelClicked" Priority="2" />
+		<ToolbarItem Text="SMAZAT" Order="Primary" Clicked="OnSmazatModelClicked" Priority="1" />
 	</ContentPage.ToolbarItems>
 
 	<Grid RowDefinitions="Auto, *, Auto" Padding="10">
